@@ -126,9 +126,11 @@ def is_maximized_or_minimized(hwnd):
     return bool(user32.IsZoomed(hwnd)) or bool(user32.IsIconic(hwnd))
 
 
-def collect_windows(allowed_processes):
-    """枚举可见、有标题的顶层窗口，按进程名过滤，保持 Z 序（最近使用在前）。"""
+def collect_windows(allowed_processes, title_contains=None):
+    """枚举可见、有标题的顶层窗口，按进程名过滤，保持 Z 序（最近使用在前）。
+    title_contains：可选标题关键词过滤（不区分大小写），如 'ShardX'。"""
     results = []
+    keyword = title_contains.lower() if title_contains else None
 
     def callback(hwnd, _):
         if not user32.IsWindowVisible(hwnd):
@@ -145,6 +147,8 @@ def collect_windows(allowed_processes):
                 return True
         title = ctypes.create_unicode_buffer(length + 1)
         user32.GetWindowTextW(hwnd, title, length + 1)
+        if keyword and keyword not in title.value.lower():
+            return True
         rect = RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(rect))
         results.append({
@@ -235,9 +239,9 @@ def snapshot_window(hwnd):
 _saved_layout = None  # 排列前的快照，用于再按一次热键还原
 
 
-def arrange(dry_run=False, allowed=None, gap=0):
+def arrange(dry_run=False, allowed=None, gap=0, title_contains=None):
     global _saved_layout
-    windows = collect_windows(allowed)
+    windows = collect_windows(allowed, title_contains)
     if not windows:
         print("没有找到可排列的浏览器窗口。")
         return
@@ -276,11 +280,11 @@ def restore():
     print(f"已恢复 {count} 个窗口的原始位置。")
 
 
-def toggle(dry_run=False, allowed=None, gap=0):
+def toggle(dry_run=False, allowed=None, gap=0, title_contains=None):
     if _saved_layout is not None:
         restore()
     else:
-        arrange(dry_run=dry_run, allowed=allowed, gap=gap)
+        arrange(dry_run=dry_run, allowed=allowed, gap=gap, title_contains=title_contains)
 
 
 class KBDLLHOOKSTRUCT(ctypes.Structure):
@@ -320,7 +324,7 @@ def install_keyboard_hook(thread_id, on_trigger):
     return hook, callback
 
 
-def message_pump(allowed, gap, auto=False):
+def message_pump(allowed, gap, auto=False, title_contains=None):
     """统一事件循环：处理热键消息；--auto 时每 1.5 秒轮询窗口集合，
     窗口新开 / 关闭导致集合变化时自动重排（去抖，不打断手动拖动）。"""
     user32.PeekMessageW.argtypes = [ctypes.POINTER(MSG), wt.HWND, wt.UINT, wt.UINT, wt.UINT]
@@ -332,22 +336,22 @@ def message_pump(allowed, gap, auto=False):
     while True:
         while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):  # PM_REMOVE
             if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
-                toggle(allowed=allowed, gap=gap)
+                toggle(allowed=allowed, gap=gap, title_contains=title_contains)
         if auto:
             now = time.time()
             if now - last_check >= 1.5:
                 last_check = now
-                current = {w["hwnd"] for w in collect_windows(allowed)}
+                current = {w["hwnd"] for w in collect_windows(allowed, title_contains)}
                 if last_hwnds is None:
                     last_hwnds = current
                 elif current != last_hwnds:
                     last_hwnds = current
                     print(f"检测到窗口数量变化（当前 {len(current)} 个），自动重排……")
-                    arrange(allowed=allowed, gap=gap)
+                    arrange(allowed=allowed, gap=gap, title_contains=title_contains)
         time.sleep(0.1)
 
 
-def hotkey_loop(allowed, gap, auto=False):
+def hotkey_loop(allowed, gap, auto=False, title_contains=None):
     thread_id = kernel32.GetCurrentThreadId()
     registered = user32.RegisterHotKey(None, HOTKEY_ID,
                                        MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_J)
@@ -361,7 +365,7 @@ def hotkey_loop(allowed, gap, auto=False):
             lambda: user32.PostThreadMessageW(thread_id, WM_HOTKEY, HOTKEY_ID, 0))
     print("按一下：平铺窗口；再按一下：恢复原布局。关闭本窗口即退出。")
     try:
-        message_pump(allowed, gap, auto=auto)
+        message_pump(allowed, gap, auto=auto, title_contains=title_contains)
     except KeyboardInterrupt:
         pass
     finally:
@@ -385,12 +389,14 @@ def main():
                         help="自动重排：窗口新开/关闭时自动平铺，无需热键")
     parser.add_argument("--list", action="store_true",
                         help="列出所有可见窗口的进程名和标题（用于查找指纹浏览器进程名）")
+    parser.add_argument("--title-contains", default=None,
+                        help="只匹配标题包含指定关键词的窗口，如 ShardX（指纹浏览器与普通 Chrome 同进程名时使用）")
     args = parser.parse_args()
 
     set_dpi_awareness()
 
     if args.list:
-        for w in collect_windows(None):
+        for w in collect_windows(None, args.title_contains):
             print(f"{w['process']:30s} {w['title'][:60]}")
         return
 
@@ -402,9 +408,10 @@ def main():
         allowed = BROWSER_PROCESSES | {p.lower() for p in args.extra_process}
 
     if args.now or args.dry_run:
-        arrange(dry_run=args.dry_run, allowed=allowed, gap=args.gap)
+        arrange(dry_run=args.dry_run, allowed=allowed, gap=args.gap,
+                title_contains=args.title_contains)
     else:
-        hotkey_loop(allowed, args.gap, auto=args.auto)
+        hotkey_loop(allowed, args.gap, auto=args.auto, title_contains=args.title_contains)
 
 
 if __name__ == "__main__":

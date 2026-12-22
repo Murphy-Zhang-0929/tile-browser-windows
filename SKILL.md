@@ -16,6 +16,7 @@ python scripts/win_tiler.py --auto             # 常驻：窗口新开/关闭时
 python scripts/win_tiler.py --dry-run          # 只打印识别到的窗口和布局，不移动窗口
 python scripts/win_tiler.py --list             # 列出所有可见窗口的进程名+标题（找指纹浏览器进程名）
 python scripts/win_tiler.py --process xxx.exe --auto   # 只排指定进程的窗口（指纹浏览器适配）
+python scripts/win_tiler.py --title-contains "ShardX (" --auto   # 按标题关键词过滤（ShardX 与普通 Chrome 同为 chrome.exe 时精确区分）
 python scripts/win_tiler.py --gap 6            # 窗口间留 6px 间隙（默认 0 无缝）
 python scripts/win_tiler.py --all              # 排列所有可见应用窗口（默认只排浏览器）
 ```
