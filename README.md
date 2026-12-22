@@ -37,6 +37,12 @@
 | 9 | 3 × 3 | 3 × 3 | 逐像素一致 |
 | 10 | 3 行 4 列 | 3 行 4 列 | 逐像素一致 |
 
+## 下载
+
+- **[win_tiler.exe](https://github.com/Murphy-Zhang-0929/tile-browser-windows/releases/download/v1.0.0/win_tiler.exe)** — 免安装 Python，下载即用（命令行运行，如 `win_tiler.exe --auto`）
+- **[tile-browser-windows.skill](https://github.com/Murphy-Zhang-0929/tile-browser-windows/releases/download/v1.0.0/tile-browser-windows.skill)** — Kimi 技能包
+- 全部发布见 [Releases](https://github.com/Murphy-Zhang-0929/tile-browser-windows/releases)
+
 ## 快速开始
 
 ```bash
