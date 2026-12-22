@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.skill
+bit_token.txt
+demo_ids.json
+*.jpg
